@@ -55,13 +55,13 @@ It must not manufacture an opinion simply because a similar one appears in the c
 
 ## Current Status
 
-The Go packages can load and validate a draft request. The command currently prints `Authorial Writing Agent` and exits. Draft generation is still manual.
+The Writer MVP builds a complete prompt locally and prints it to standard output. The [current command](cmd/writer/main.go) is a temporary way to inspect the prompt. It uses fixed input paths and makes no model calls.
 
-The first manual Writer experiment is complete. To try the workflow, give the model the [Writer instructions](prompts/writer.md), a [draft request](examples/draft_request_001.json), the [style profile](style/STYLE.md), and selected writing samples from the [corpus](corpus/). The instructions ask for a Markdown draft without editorial commentary.
+The first manual Writer experiment is complete. To produce a draft, review the generated prompt and submit it to a model manually. The [Writer instructions](prompts/writer.md) ask for a Markdown draft without editorial commentary.
 
 Not implemented yet:
 
-- automated Writer pipeline;
+- automated draft generation;
 - embeddings;
 - vector store;
 - RAG;
@@ -76,17 +76,32 @@ Not implemented yet:
 
 Use Go 1.27.2 or later and run the following commands from the repository root.
 
-Run the tests to check the sample request, missing files, malformed JSON, empty objects, and field validation.
-
-```sh
-go test -v ./...
-```
-
-Run the command to check the entry point.
+### Preview the prompt
 
 ```sh
 go run ./cmd/writer
 ```
+
+The command resolves paths relative to the working directory. It runs these steps in order.
+
+1. Load and validate [the example request](examples/draft_request_001.json).
+2. Use [`LoadWritingContext`](internal/writer/context_loader.go) to read the [instructions](prompts/writer.md), [style profile](style/STYLE.md), and two samples in the order selected in `main.go` — [the cloud article](corpus/article-001-cloud.md) followed by [the Clean Code article](corpus/article-004-favorite-clean-code-chapter.md).
+3. Use [`BuildPrompt`](internal/writer/prompt_builder.go) to render [`writer.tmpl`](prompts/writer.tmpl) with Go's `text/template` package and print the result.
+
+To inspect the prompt in an editor, redirect the output to a local file. This replaces any existing `generated_prompt.md` at the repository root. Git ignores that file.
+
+```sh
+go run ./cmd/writer > generated_prompt.md
+```
+
+### Tests and static analysis
+
+```sh
+go test -count=1 -covermode=atomic -cover ./...
+go vet ./...
+```
+
+The tests cover request loading and validation, missing files, sample ordering, empty sample lists, and template parsing and execution errors. The prompt tests use the repository's template for successful renders. Run the preview above to check the full command manually.
 
 ### Draft requests
 
@@ -109,6 +124,7 @@ Read and decode errors include the file path and wrap the original error. After 
 
 ```text
 authorial-writing-agent/
+├── .gitignore
 ├── cmd/writer/main.go
 ├── corpus/
 │   ├── article-001-cloud.md
@@ -127,10 +143,15 @@ authorial-writing-agent/
 │   │   ├── draft_request.go
 │   │   └── draft_request_test.go
 │   └── writer/
+│       ├── context_loader.go
+│       ├── context_loader_test.go
 │       ├── draft_request_loader.go
-│       └── draft_request_loader_test.go
+│       ├── draft_request_loader_test.go
+│       ├── prompt_builder.go
+│       └── prompt_builder_test.go
 ├── prompts/
-│   └── writer.md
+│   ├── writer.md
+│   └── writer.tmpl
 ├── style/
 │   └── STYLE.md
 ├── go.mod
@@ -388,8 +409,11 @@ The purpose of this phase is to validate whether the style model works before ad
 - [x] Load the request from disk and test success and error cases.
 - [x] Validate required fields, supported formats, and languages.
 - [x] Document the Writer instructions in `prompts/writer.md`.
-- [ ] Accept a request path in the Writer command, load the file, and validate the request.
-- [ ] Combine the request with the style profile and selected examples to generate a Markdown draft.
+- [x] Load the instructions, style profile, and selected samples into a writing context.
+- [x] Render the prompt with `writer.tmpl` and test the result.
+- [x] Preview the complete prompt from the example request in the Writer command.
+- [ ] Accept a request path as a command-line argument.
+- [ ] Send the prompt to a model and return a Markdown draft.
 
 ### Phase 4 — Evaluation
 
