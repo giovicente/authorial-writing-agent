@@ -55,7 +55,7 @@ It must not manufacture an opinion simply because a similar one appears in the c
 
 ## Current Status
 
-The project is currently in the early experimentation stage.
+The first Go implementation of the Writer MVP can load a draft request from JSON. Draft generation is still manual.
 
 Completed:
 
@@ -64,6 +64,8 @@ Completed:
 - corpus metadata;
 - first version of the authorial style profile;
 - first manual Writer experiment.
+- Go module and Writer command entry point.
+- JSON draft request loader with tests for valid input, missing files, and malformed JSON.
 
 Not implemented yet:
 
@@ -78,27 +80,64 @@ Not implemented yet:
 - API;
 - user interface.
 
+## Running the Writer MVP
+
+Use Go 1.27.2 or later and run the following commands from the repository root.
+
+To exercise the loader with [the sample draft request](examples/draft_request_001.json) and both error cases, run the tests.
+
+```sh
+go test -v ./...
+```
+
+The command below currently prints `Authorial Writing Agent`. Connecting the command to the loader is still pending.
+
+```sh
+go run ./cmd/writer
+```
+
+### Draft requests
+
+[`writer.LoadDraftRequest(path)`](internal/writer/draft_request_loader.go) reads a JSON file into an [`article.DraftRequest`](internal/article/draft_request.go). The sample asks for an article in Brazilian Portuguese about managing technical debt.
+
+| JSON field | Type | Purpose |
+| --- | --- | --- |
+| `topic` | string | Subject of the draft |
+| `thesis` | string | Main argument the author wants to make |
+| `context` | array of strings | Background information |
+| `notes` | array of strings | Points the author wants to cover |
+| `format` | string | Requested output format, such as `article` |
+| `language` | string | Target language, such as `pt-BR` |
+
+Read and decode errors include the file path and wrap the original error. The loader does not yet check for missing or empty fields.
+
 ## Repository Structure
 
 ```text
 authorial-writing-agent/
+├── cmd/writer/main.go
 ├── corpus/
 │   ├── article-001-cloud.md
 │   ├── article-002-mmm.md
 │   ├── article-003-it-certifications.md
 │   ├── article-004-favorite-clean-code-chapter.md
 │   ├── article-005-swe-first-opportunity-in-2026.md
-│   ├── ...
+│   ├── article-006-leading-while-autistic.md
 │   ├── post-001-presenting-pert-project.md
 │   └── metadata.json
 │
+├── examples/
+│   └── draft_request_001.json
+├── internal/
+│   ├── article/draft_request.go
+│   └── writer/
+│       ├── draft_request_loader.go
+│       └── draft_request_loader_test.go
 ├── style/
 │   └── STYLE.md
-│
+├── go.mod
 └── README.md
 ```
-
-This structure will evolve as implementation begins.
 
 Planned directories include:
 
@@ -106,8 +145,6 @@ Planned directories include:
 prompts/
 evals/
 feedback/
-cmd/
-internal/
 scripts/
 ```
 
@@ -330,6 +367,7 @@ thesis
 context
 notes
 format
+language
 ```
 
 Context:
@@ -347,6 +385,13 @@ Markdown draft
 ```
 
 The purpose of this phase is to validate whether the style model works before adding infrastructure.
+
+### Writer MVP automation (in progress)
+
+- [x] Define the draft request in Go and add a sample JSON file.
+- [x] Load the request from disk and test success and error cases.
+- [ ] Accept a request path in the Writer command and load the file.
+- [ ] Combine the request with the style profile and selected examples to generate a Markdown draft.
 
 ### Phase 4 — Evaluation
 
@@ -413,15 +458,15 @@ Example input:
     "Product context matters",
     "Good prompts depend on good technical judgment"
   ],
-  "format": "article"
+  "format": "article",
+  "language": "pt-BR"
 }
 ```
 
 ## Technology Direction
 
-The project is expected to explore:
+The Writer currently uses Go and its standard library. Future work may explore:
 
-- Go;
 - LLM APIs;
 - embeddings;
 - vector search;

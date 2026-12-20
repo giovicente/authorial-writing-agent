@@ -1,0 +1,14 @@
+{
+    "topic": "The importance of technical debt management",
+    "thesis": "Technical debt should be managed as a strategic engineering decision.",
+    "context": [
+        "Teams frequently prioritize short-term delivery over maintainability."
+    ],
+    "notes": [
+        "Not all technical debt is necessarily bad",
+        "Technical debt has trade-offs",
+        "The importance of communicating debt to stakeholders"
+    ],
+    "format": "article",
+    "language": "pt-BR"
+}
