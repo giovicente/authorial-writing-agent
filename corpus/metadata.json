@@ -88,5 +88,18 @@
             "Java",
             "clean architecture"
         ]
+    },
+    {
+        "id": "post-002",
+        "file": "post-002-architectural-kata-project.md",
+        "year": 2026,
+        "type": "technical",
+        "format": "linkedin_post",
+        "quality": "canonical",
+        "topics": [
+            "software architecture",
+            "system design",
+            "kata"
+        ]
     }
 ]
