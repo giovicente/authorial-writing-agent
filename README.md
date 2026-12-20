@@ -55,17 +55,9 @@ It must not manufacture an opinion simply because a similar one appears in the c
 
 ## Current Status
 
-The first Go implementation of the Writer MVP can load a draft request from JSON. Draft generation is still manual.
+The Go packages can load and validate a draft request. The command currently prints `Authorial Writing Agent` and exits. Draft generation is still manual.
 
-Completed:
-
-- initial repository structure;
-- curated authorial corpus;
-- corpus metadata;
-- first version of the authorial style profile;
-- first manual Writer experiment.
-- Go module and Writer command entry point.
-- JSON draft request loader with tests for valid input, missing files, and malformed JSON.
+The first manual Writer experiment is complete. To try the workflow, give the model the [Writer instructions](prompts/writer.md), a [draft request](examples/draft_request_001.json), the [style profile](style/STYLE.md), and selected writing samples from the [corpus](corpus/). The instructions ask for a Markdown draft without editorial commentary.
 
 Not implemented yet:
 
@@ -80,17 +72,17 @@ Not implemented yet:
 - API;
 - user interface.
 
-## Running the Writer MVP
+## Local development
 
 Use Go 1.27.2 or later and run the following commands from the repository root.
 
-To exercise the loader with [the sample draft request](examples/draft_request_001.json) and both error cases, run the tests.
+Run the tests to check the sample request, missing files, malformed JSON, empty objects, and field validation.
 
 ```sh
 go test -v ./...
 ```
 
-The command below currently prints `Authorial Writing Agent`. Connecting the command to the loader is still pending.
+Run the command to check the entry point.
 
 ```sh
 go run ./cmd/writer
@@ -100,16 +92,18 @@ go run ./cmd/writer
 
 [`writer.LoadDraftRequest(path)`](internal/writer/draft_request_loader.go) reads a JSON file into an [`article.DraftRequest`](internal/article/draft_request.go). The sample asks for an article in Brazilian Portuguese about managing technical debt.
 
-| JSON field | Type | Purpose |
-| --- | --- | --- |
-| `topic` | string | Subject of the draft |
-| `thesis` | string | Main argument the author wants to make |
-| `context` | array of strings | Background information |
-| `notes` | array of strings | Points the author wants to cover |
-| `format` | string | Requested output format, such as `article` |
-| `language` | string | Target language, such as `pt-BR` |
+Read and decode errors include the file path and wrap the original error. After loading, call `request.Validate()` separately to check the fields. For example, `{}` loads successfully, then fails validation with `topic is required`.
 
-Read and decode errors include the file path and wrap the original error. The loader does not yet check for missing or empty fields.
+| JSON field | Type | Required | Accepted values |
+| --- | --- | --- | --- |
+| `topic` | string | Yes | A nonblank subject |
+| `thesis` | string | Yes | A nonblank statement of the author's argument |
+| `context` | array of strings | No | Background information |
+| `notes` | array of strings | No | Points the author wants to cover |
+| `format` | string | Yes | `article` or `linkedin_post` |
+| `language` | string | Yes | `pt-BR`, `en-US`, or `es-ES` |
+
+`Validate()` returns the first error it finds. Format and language must match exactly. Errors for these fields include the value provided.
 
 ## Repository Structure
 
@@ -129,10 +123,14 @@ authorial-writing-agent/
 ├── examples/
 │   └── draft_request_001.json
 ├── internal/
-│   ├── article/draft_request.go
+│   ├── article/
+│   │   ├── draft_request.go
+│   │   └── draft_request_test.go
 │   └── writer/
 │       ├── draft_request_loader.go
 │       └── draft_request_loader_test.go
+├── prompts/
+│   └── writer.md
 ├── style/
 │   └── STYLE.md
 ├── go.mod
@@ -142,7 +140,6 @@ authorial-writing-agent/
 Planned directories include:
 
 ```text
-prompts/
 evals/
 feedback/
 scripts/
@@ -163,12 +160,11 @@ Example:
   "year": 2026,
   "type": "career",
   "format": "article",
-  "quality": "canonical",
+  "quality": "good",
   "topics": [
     "software engineering",
     "career development",
-    "artificial intelligence",
-    "junior engineers"
+    "artificial intelligence"
   ]
 }
 ```
@@ -390,7 +386,9 @@ The purpose of this phase is to validate whether the style model works before ad
 
 - [x] Define the draft request in Go and add a sample JSON file.
 - [x] Load the request from disk and test success and error cases.
-- [ ] Accept a request path in the Writer command and load the file.
+- [x] Validate required fields, supported formats, and languages.
+- [x] Document the Writer instructions in `prompts/writer.md`.
+- [ ] Accept a request path in the Writer command, load the file, and validate the request.
 - [ ] Combine the request with the style profile and selected examples to generate a Markdown draft.
 
 ### Phase 4 — Evaluation
