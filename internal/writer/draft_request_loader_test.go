@@ -21,6 +21,21 @@ func TestLoadDraftRequest(t *testing.T) {
 	}
 }
 
+func TestLoadDraftRequestEmptyJSONObject(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "empty.json")
+	if err := os.WriteFile(path, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	request, err := LoadDraftRequest(path)
+	if err != nil {
+		t.Fatalf("expected valid JSON, got %v", err)
+	}
+	if err := request.Validate(); err == nil || err.Error() != "topic is required" {
+		t.Fatalf("expected topic is required, got %v", err)
+	}
+}
+
 func TestLoadDraftRequestMissingFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing.json")
 	_, err := LoadDraftRequest(path)
