@@ -55,19 +55,13 @@ It must not manufacture an opinion simply because a similar one appears in the c
 
 ## Current Status
 
-The project is currently in the early experimentation stage.
+The Writer MVP builds a complete prompt locally and prints it to standard output. The [current command](cmd/writer/main.go) is a temporary way to inspect the prompt. It uses fixed input paths and makes no model calls.
 
-Completed:
-
-- initial repository structure;
-- curated authorial corpus;
-- corpus metadata;
-- first version of the authorial style profile;
-- first manual Writer experiment.
+The first manual Writer experiment is complete. To produce a draft, review the generated prompt and submit it to a model manually. The [Writer instructions](prompts/writer.md) ask for a Markdown draft without editorial commentary.
 
 Not implemented yet:
 
-- automated Writer pipeline;
+- automated draft generation;
 - embeddings;
 - vector store;
 - RAG;
@@ -78,36 +72,97 @@ Not implemented yet:
 - API;
 - user interface.
 
+## Local development
+
+Use Go 1.27.2 or later and run the following commands from the repository root.
+
+### Preview the prompt
+
+```sh
+go run ./cmd/writer
+```
+
+The command resolves paths relative to the working directory. It runs these steps in order.
+
+1. Load and validate [the example request](examples/draft_request_001.json).
+2. Use [`LoadWritingContext`](internal/writer/context_loader.go) to read the [instructions](prompts/writer.md), [style profile](style/STYLE.md), and two samples in the order selected in `main.go` — [the cloud article](corpus/article-001-cloud.md) followed by [the Clean Code article](corpus/article-004-favorite-clean-code-chapter.md).
+3. Use [`BuildPrompt`](internal/writer/prompt_builder.go) to render [`writer.tmpl`](prompts/writer.tmpl) with Go's `text/template` package and print the result.
+
+To inspect the prompt in an editor, redirect the output to a local file. This replaces any existing `generated_prompt.md` at the repository root. Git ignores that file.
+
+```sh
+go run ./cmd/writer > generated_prompt.md
+```
+
+### Tests and static analysis
+
+```sh
+go test -count=1 -covermode=atomic -cover ./...
+go vet ./...
+```
+
+The tests cover request loading and validation, missing files, sample ordering, empty sample lists, and template parsing and execution errors. The prompt tests use the repository's template for successful renders. Run the preview above to check the full command manually.
+
+### Draft requests
+
+[`writer.LoadDraftRequest(path)`](internal/writer/draft_request_loader.go) reads a JSON file into an [`article.DraftRequest`](internal/article/draft_request.go). The sample asks for an article in Brazilian Portuguese about managing technical debt.
+
+Read and decode errors include the file path and wrap the original error. After loading, call `request.Validate()` separately to check the fields. For example, `{}` loads successfully, then fails validation with `topic is required`.
+
+| JSON field | Type | Required | Accepted values |
+| --- | --- | --- | --- |
+| `topic` | string | Yes | A nonblank subject |
+| `thesis` | string | Yes | A nonblank statement of the author's argument |
+| `context` | array of strings | No | Background information |
+| `notes` | array of strings | No | Points the author wants to cover |
+| `format` | string | Yes | `article` or `linkedin_post` |
+| `language` | string | Yes | `pt-BR`, `en-US`, or `es-ES` |
+
+`Validate()` returns the first error it finds. Format and language must match exactly. Errors for these fields include the value provided.
+
 ## Repository Structure
 
 ```text
 authorial-writing-agent/
+├── .gitignore
+├── cmd/writer/main.go
 ├── corpus/
 │   ├── article-001-cloud.md
 │   ├── article-002-mmm.md
 │   ├── article-003-it-certifications.md
 │   ├── article-004-favorite-clean-code-chapter.md
 │   ├── article-005-swe-first-opportunity-in-2026.md
-│   ├── ...
+│   ├── article-006-leading-while-autistic.md
 │   ├── post-001-presenting-pert-project.md
 │   └── metadata.json
 │
+├── examples/
+│   └── draft_request_001.json
+├── internal/
+│   ├── article/
+│   │   ├── draft_request.go
+│   │   └── draft_request_test.go
+│   └── writer/
+│       ├── context_loader.go
+│       ├── context_loader_test.go
+│       ├── draft_request_loader.go
+│       ├── draft_request_loader_test.go
+│       ├── prompt_builder.go
+│       └── prompt_builder_test.go
+├── prompts/
+│   ├── writer.md
+│   └── writer.tmpl
 ├── style/
 │   └── STYLE.md
-│
+├── go.mod
 └── README.md
 ```
-
-This structure will evolve as implementation begins.
 
 Planned directories include:
 
 ```text
-prompts/
 evals/
 feedback/
-cmd/
-internal/
 scripts/
 ```
 
@@ -126,12 +181,11 @@ Example:
   "year": 2026,
   "type": "career",
   "format": "article",
-  "quality": "canonical",
+  "quality": "good",
   "topics": [
     "software engineering",
     "career development",
-    "artificial intelligence",
-    "junior engineers"
+    "artificial intelligence"
   ]
 }
 ```
@@ -330,6 +384,7 @@ thesis
 context
 notes
 format
+language
 ```
 
 Context:
@@ -347,6 +402,18 @@ Markdown draft
 ```
 
 The purpose of this phase is to validate whether the style model works before adding infrastructure.
+
+### Writer MVP automation (in progress)
+
+- [x] Define the draft request in Go and add a sample JSON file.
+- [x] Load the request from disk and test success and error cases.
+- [x] Validate required fields, supported formats, and languages.
+- [x] Document the Writer instructions in `prompts/writer.md`.
+- [x] Load the instructions, style profile, and selected samples into a writing context.
+- [x] Render the prompt with `writer.tmpl` and test the result.
+- [x] Preview the complete prompt from the example request in the Writer command.
+- [ ] Accept a request path as a command-line argument.
+- [ ] Send the prompt to a model and return a Markdown draft.
 
 ### Phase 4 — Evaluation
 
@@ -413,15 +480,15 @@ Example input:
     "Product context matters",
     "Good prompts depend on good technical judgment"
   ],
-  "format": "article"
+  "format": "article",
+  "language": "pt-BR"
 }
 ```
 
 ## Technology Direction
 
-The project is expected to explore:
+The Writer currently uses Go and its standard library. Future work may explore:
 
-- Go;
 - LLM APIs;
 - embeddings;
 - vector search;

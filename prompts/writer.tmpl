@@ -1,0 +1,37 @@
+{{.Instructions}}
+
+# Authorial Style Profile
+
+{{.Style}}
+
+# Writing Samples
+
+{{range .Samples}}
+<sample>
+{{.}}
+</sample>
+{{end}}
+
+# Current Writing Request
+
+## Topic
+{{.Request.Topic}}
+
+## Thesis
+{{.Request.Thesis}}
+
+## Current Factual Context
+{{range .Request.Context}}
+- {{.}}
+{{end}}
+
+## Notes
+{{range .Request.Notes}}
+- {{.}}
+{{end}}
+
+## Desired Format
+{{.Request.Format}}
+
+## Desired Language
+{{.Request.Language}}
