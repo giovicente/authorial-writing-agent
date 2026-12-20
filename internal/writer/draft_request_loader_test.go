@@ -6,18 +6,44 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/giovicente/authorial-writing-agent/internal/article"
 )
 
 func TestLoadDraftRequest(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "request.json")
+	data := `{
+		"topic": "Debt", "thesis": "Debt has trade-offs",
+		"context": ["Deadline", "Budget"], "notes": ["Costs", "Risks"],
+		"format": "article", "language": "pt-BR"
+	}`
+	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	request, err := LoadDraftRequest(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := article.DraftRequest{
+		Topic: "Debt", Thesis: "Debt has trade-offs",
+		Context: []string{"Deadline", "Budget"}, Notes: []string{"Costs", "Risks"},
+		Format: "article", Language: "pt-BR",
+	}
+	if !reflect.DeepEqual(request, want) {
+		t.Fatalf("got %+v, want %+v", request, want)
+	}
+}
+
+func TestExampleDraftRequest(t *testing.T) {
 	request, err := LoadDraftRequest("../../examples/draft_request_001.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if request.Topic != "The importance of technical debt management" ||
-		request.Language != "pt-BR" || len(request.Context) != 1 || len(request.Notes) != 3 {
-		t.Fatalf("unexpected draft request: %+v", request)
+	if err := request.Validate(); err != nil {
+		t.Fatalf("invalid example draft request: %v", err)
 	}
 }
 

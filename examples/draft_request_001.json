@@ -1,13 +1,18 @@
 {
-    "topic": "The importance of technical debt management",
-    "thesis": "Technical debt should be managed as a strategic engineering decision.",
+    "topic": "The importance of technical debt management in a context of accelerated delivery and rising expectations",
+    "thesis": "We are prioritizing feature delivery over technical debt management. However, it is important to recognize that accumulated technical debt can lead to future bottlenecks or incidents. Ideally, we should establish concrete plans defining how long we are willing to live with technical debt, setting a baseline for what must be resolved and establishing an ETA before starting new feature development.",
     "context": [
-        "Teams frequently prioritize short-term delivery over maintainability."
+        "With AI, we are not only delivering faster but also delivering more. This is driven by the accelerated pace of development, increasing competition, and expectations regarding the return on investment in these tools.",
+        "Nevertheless, trade-offs and technical decisions continue to emerge at an accelerated pace, particularly in complex projects involving large codebases and multiple teams.",
+        "Consciously accepting technical debt to achieve a business outcome is legitimate. However, to make this practice sustainable, we must establish a management strategy and define a threshold at which we pause new feature development to address accumulated technical debt.",
+        "The pace at which technical debt is repaid should be proportional to the pace at which the feature that introduced it was delivered."
     ],
     "notes": [
-        "Not all technical debt is necessarily bad",
-        "Technical debt has trade-offs",
-        "The importance of communicating debt to stakeholders"
+        "Not all technical debt is necessarily bad.",
+        "Technical debt has trade-offs.",
+        "The importance of communicating technical debt to stakeholders.",
+        "It is also crucial to communicate the technical debt repayment plan and manage expectations regarding new feature delivery.",
+        "Customer centricity begins with a reliable, available, scalable, and extensible platform capable of evolving to meet customer expectations."
     ],
     "format": "article",
     "language": "pt-BR"
