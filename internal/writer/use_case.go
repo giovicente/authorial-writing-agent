@@ -6,6 +6,7 @@ import (
 
 	"github.com/giovicente/authorial-writing-agent/internal/article"
 	"github.com/giovicente/authorial-writing-agent/internal/llm"
+	"github.com/giovicente/authorial-writing-agent/internal/prompt"
 )
 
 type GenerateDraftUseCase struct {
@@ -24,17 +25,17 @@ func (uc GenerateDraftUseCase) Execute(
 		return "", fmt.Errorf("validate draft request: %w", err)
 	}
 
-	writingContext, err := LoadWritingContext(request, uc.InstructionsPath, uc.StylePath, uc.SamplePaths)
+	writingContext, err := prompt.LoadWritingContext(request, uc.InstructionsPath, uc.StylePath, uc.SamplePaths)
 	if err != nil {
 		return "", fmt.Errorf("load writing context: %w", err)
 	}
 
-	prompt, err := BuildPrompt(writingContext, uc.TemplatePath)
+	renderedPrompt, err := prompt.BuildPrompt(writingContext, uc.TemplatePath)
 	if err != nil {
 		return "", fmt.Errorf("build prompt: %w", err)
 	}
 
-	draft, err := uc.Client.Generate(ctx, prompt)
+	draft, err := uc.Client.Generate(ctx, renderedPrompt)
 	if err != nil {
 		return "", fmt.Errorf("generate draft: %w", err)
 	}

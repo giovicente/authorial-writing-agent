@@ -5,13 +5,15 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/giovicente/authorial-writing-agent/internal/input"
 	"github.com/giovicente/authorial-writing-agent/internal/llm"
+	"github.com/giovicente/authorial-writing-agent/internal/output"
 	"github.com/giovicente/authorial-writing-agent/internal/writer"
 )
 
 func TestWriterEndToEnd(t *testing.T) {
 	root := filepath.Join("..", "..")
-	request, err := writer.LoadDraftRequest(filepath.Join(root, "examples", "draft_request_001.json"))
+	request, err := input.LoadDraftRequest(filepath.Join(root, "examples", "draft_request_001.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +39,7 @@ func TestWriterEndToEnd(t *testing.T) {
 	}
 
 	outputDir := filepath.Join(t.TempDir(), "output")
-	outputPath, err := writer.NextDraftPath(outputDir)
+	outputPath, err := output.NextDraftPath(outputDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +47,7 @@ func TestWriterEndToEnd(t *testing.T) {
 	if outputPath != wantPath {
 		t.Fatalf("output path = %q, want %q", outputPath, wantPath)
 	}
-	if err := writer.SaveDraft(draft, outputPath); err != nil {
+	if err := output.SaveDraft(draft, outputPath); err != nil {
 		t.Fatal(err)
 	}
 
