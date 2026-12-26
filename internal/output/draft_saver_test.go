@@ -1,4 +1,4 @@
-package writer
+package output
 
 import (
 	"errors"
@@ -7,6 +7,15 @@ import (
 	"strings"
 	"testing"
 )
+
+func writeTestFile(t *testing.T, dir, name, content string) string {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
 
 func assertDraftContent(t *testing.T, path, want string) {
 	t.Helper()
@@ -32,7 +41,7 @@ func TestSaveDraft(t *testing.T) {
 }
 
 func TestSaveDraftDirectoryError(t *testing.T) {
-	file := writeContextFile(t, t.TempDir(), "output", "existing")
+	file := writeTestFile(t, t.TempDir(), "output", "existing")
 	err := SaveDraft("draft", filepath.Join(file, "article.md"))
 	var pathErr *os.PathError
 	if !errors.As(err, &pathErr) || errors.Unwrap(err) == nil {
@@ -59,7 +68,7 @@ func TestNextDraftPath(t *testing.T) {
 func TestNextDraftPathRollover(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"draft-001.md", "draft-002.md", "draft-998.md", "draft-999.md.bak"} {
-		writeContextFile(t, dir, name, "old")
+		writeTestFile(t, dir, name, "old")
 	}
 	for _, name := range []string{"draft-999.md", "draft-001.md", "draft-002.md"} {
 		path, err := NextDraftPath(dir)
@@ -136,8 +145,8 @@ func TestNextDraftPathInvalidCounter(t *testing.T) {
 	for _, value := range []string{"broken", "0", "1000"} {
 		t.Run(value, func(t *testing.T) {
 			dir := t.TempDir()
-			writeContextFile(t, dir, ".last-draft", value)
-			path := writeContextFile(t, dir, "draft-001.md", "original")
+			writeTestFile(t, dir, ".last-draft", value)
+			path := writeTestFile(t, dir, "draft-001.md", "original")
 			if _, err := NextDraftPath(dir); err == nil {
 				t.Fatal("expected counter error")
 			}

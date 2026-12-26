@@ -104,11 +104,11 @@ Git ignores `generated_draft.md` and `generated_prompt.md` at the repository roo
 The CLI loads [the example request](examples/draft_request_001.json), validates the runtime configuration, and injects the [OpenAI client](internal/llm/openai_client.go) into [`GenerateDraftUseCase.Execute`](internal/writer/use_case.go). It sets a three-minute context timeout for the following steps.
 
 1. Validate the request with `request.Validate()`.
-2. Use [`LoadWritingContext`](internal/writer/context_loader.go) to read the [instructions](prompts/writer.md), [style profile](style/STYLE.md), and two samples in the order selected in `main.go` — [the cloud article](corpus/article-001-cloud.md) followed by [the Clean Code article](corpus/article-004-favorite-clean-code-chapter.md).
-3. Use [`BuildPrompt`](internal/writer/prompt_builder.go) to render [`writer.tmpl`](prompts/writer.tmpl) with Go's `text/template` package.
+2. Use [`prompt.LoadWritingContext`](internal/prompt/context_loader.go) to read the [instructions](prompts/writer.md), [style profile](style/STYLE.md), and two samples in the order selected in `main.go` — [the cloud article](corpus/article-001-cloud.md) followed by [the Clean Code article](corpus/article-004-favorite-clean-code-chapter.md).
+3. Use [`prompt.BuildPrompt`](internal/prompt/prompt_builder.go) to render [`writer.tmpl`](prompts/writer.tmpl) with Go's `text/template` package.
 4. Pass the caller's context and rendered prompt to [`llm.Client.Generate`](internal/llm/client.go) and return the draft to the CLI for printing and saving.
 
-The CLI prints the article, calls [`NextDraftPath`](internal/writer/draft_saver.go) to select the next filename, and passes the article and full path to `SaveDraft`. The counter advances only after the file is written.
+The CLI prints the article, calls [`output.NextDraftPath`](internal/output/draft_saver.go) to select the next filename, and passes the article and full path to `output.SaveDraft`. The counter advances only after the file is written.
 
 The use case stops at the first failure and wraps the original error with the step name. The OpenAI client accepts only completed responses with nonblank text. If the CLI saves the draft but fails to update the counter, it reports the saved path and exits with an error.
 
@@ -134,11 +134,11 @@ The suite also covers request validation, sample ordering, empty sample lists, a
 - [Use case tests](internal/writer/use_case_test.go) check prompt and context forwarding, call counts, cancellation, and error propagation.
 - [Fake client tests](internal/llm/fake_client_test.go) check expired deadlines and error precedence.
 - [OpenAI client tests](internal/llm/openai_client_test.go) use a local HTTPS server to check request parameters, response handling, and API errors.
-- [Draft saver tests](internal/writer/draft_saver_test.go) check file contents, numbering, rollover, invalid counters, and filesystem errors.
+- [Draft saver tests](internal/output/draft_saver_test.go) check file contents, numbering, rollover, invalid counters, and filesystem errors.
 
 ### Draft requests
 
-[`writer.LoadDraftRequest(path)`](internal/writer/draft_request_loader.go) reads a JSON file into an [`article.DraftRequest`](internal/article/draft_request.go). The sample asks for an article in Brazilian Portuguese about managing technical debt.
+[`input.LoadDraftRequest(path)`](internal/input/draft_request_loader.go) reads a JSON file into an [`article.DraftRequest`](internal/article/draft_request.go). The sample asks for an article in Brazilian Portuguese about managing technical debt.
 
 Read and decode errors include the file path and wrap the original error. The loader only decodes the request. For example, `{}` loads successfully, then fails validation in `Execute` with `validate draft request: topic is required`.
 
@@ -154,6 +154,17 @@ Read and decode errors include the file path and wrap the original error. The lo
 `Validate()` returns the first error it finds. Format and language must match exactly. Errors for these fields include the value provided.
 
 ## Repository Structure
+
+The CLI coordinates input and output. The `writer` package orchestrates generation and depends on `article`, `prompt`, and `llm`.
+
+| Package | Responsibility |
+| --- | --- |
+| `article` | Define and validate draft requests. |
+| `input` | Read and decode JSON requests. |
+| `prompt` | Assemble the [writing context](internal/prompt/writing_context.go) and render the prompt. |
+| `writer` | Validate the request, build the prompt, and call the injected client. |
+| `output` | Select the next draft path, save Markdown, and track numbering. |
+| `llm` | Define the client interface and provide fake and OpenAI implementations. |
 
 ```text
 authorial-writing-agent/
@@ -176,22 +187,26 @@ authorial-writing-agent/
 │   ├── article/
 │   │   ├── draft_request.go
 │   │   └── draft_request_test.go
+│   ├── input/
+│   │   ├── draft_request_loader.go
+│   │   └── draft_request_loader_test.go
 │   ├── llm/
 │   │   ├── client.go
 │   │   ├── fake_client.go
 │   │   ├── fake_client_test.go
 │   │   ├── openai_client.go
 │   │   └── openai_client_test.go
+│   ├── output/
+│   │   ├── draft_saver.go
+│   │   └── draft_saver_test.go
+│   ├── prompt/
+│   │   ├── context_loader.go
+│   │   ├── context_loader_test.go
+│   │   ├── prompt_builder.go
+│   │   ├── prompt_builder_test.go
+│   │   └── writing_context.go
 │   └── writer/
-│       ├── context_loader.go
-│       ├── context_loader_test.go
-│       ├── draft_request_loader.go
-│       ├── draft_request_loader_test.go
-│       ├── draft_saver.go
-│       ├── draft_saver_test.go
 │       ├── integration_test.go
-│       ├── prompt_builder.go
-│       ├── prompt_builder_test.go
 │       ├── use_case.go
 │       └── use_case_test.go
 ├── prompts/
@@ -455,7 +470,7 @@ The purpose of this phase is to validate whether the style model works before ad
 - [x] Load the request from disk and test success and error cases.
 - [x] Validate required fields, supported formats, and languages.
 - [x] Document the Writer instructions in `prompts/writer.md`.
-- [x] Load the instructions, style profile, and selected samples into a writing context.
+- [x] Load the instructions, style profile, and selected samples into a [`prompt.WritingContext`](internal/prompt/writing_context.go).
 - [x] Render the prompt with `writer.tmpl` and test the result.
 - [x] Define the LLM client interface and test a fake implementation.
 - [x] Orchestrate validation, context loading, prompt rendering, and generation in `GenerateDraftUseCase`.

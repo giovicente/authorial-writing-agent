@@ -1,4 +1,4 @@
-package writer
+package output
 
 import (
 	"errors"

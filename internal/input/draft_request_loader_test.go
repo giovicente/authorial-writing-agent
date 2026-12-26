@@ -1,4 +1,4 @@
-package writer
+package input
 
 import (
 	"encoding/json"

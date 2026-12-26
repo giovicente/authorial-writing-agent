@@ -4,12 +4,22 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/giovicente/authorial-writing-agent/internal/article"
 	"github.com/giovicente/authorial-writing-agent/internal/llm"
 )
+
+func writeContextFile(t *testing.T, dir, name, content string) string {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
 
 type recordingClient struct {
 	calls  int

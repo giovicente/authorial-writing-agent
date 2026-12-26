@@ -8,12 +8,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/giovicente/authorial-writing-agent/internal/input"
 	"github.com/giovicente/authorial-writing-agent/internal/llm"
+	"github.com/giovicente/authorial-writing-agent/internal/output"
 	"github.com/giovicente/authorial-writing-agent/internal/writer"
 )
 
 func main() {
-	request, err := writer.LoadDraftRequest(
+	request, err := input.LoadDraftRequest(
 		"examples/draft_request_001.json",
 	)
 	if err != nil {
@@ -52,11 +54,11 @@ func main() {
 	}
 
 	fmt.Println(draft)
-	outputPath, err := writer.NextDraftPath("output")
+	outputPath, err := output.NextDraftPath("output")
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := writer.SaveDraft(draft, outputPath); err != nil {
+	if err := output.SaveDraft(draft, outputPath); err != nil {
 		log.Fatal(err)
 	}
 	fmt.Fprintln(os.Stderr, "Draft saved to", outputPath)
