@@ -55,11 +55,10 @@ It must not manufacture an opinion simply because a similar one appears in the c
 
 ## Current Status
 
-The [Writer CLI](cmd/writer/main.go) builds a prompt locally and prints a simulated Markdown draft. It uses fixed input paths and requires no API key. Changing a valid request changes the prompt, but the printed draft stays the same because `main` configures a fixed response.
+The [Writer CLI](cmd/writer/main.go) generates Markdown drafts through the OpenAI Responses API. The first live run produced an article from the example request. The CLI uses fixed input paths and reads the model from the runtime environment.
 
 Not implemented yet:
 
-- draft generation through a live LLM;
 - embeddings;
 - vector store;
 - RAG;
@@ -67,37 +66,41 @@ Not implemented yet:
 - Rewriter agent;
 - automated evaluation;
 - feedback loop;
-- API;
+- a project REST API;
 - graphical user interface.
 
 ## Local development
 
 Use Go 1.27.2 or later and run the following commands from the repository root.
 
-### Preview the simulated draft
+### Generate a draft
+
+Run this command from the repository root in an already configured session. Each run sends the request, writing instructions, style profile, and two full writing samples to OpenAI and may incur charges.
 
 ```sh
 go run ./cmd/writer
 ```
 
-The command prints the following draft to standard output.
+The CLI prints the draft to standard output. To save it locally, run the following command instead. Redirection overwrites any existing draft, even if generation fails.
 
-```markdown
-# Quando vamos pagar essa dívida técnica?
-
-Toda vez que aceitamos um atalho para cumprir um prazo, vale combinar com o time quando vamos voltar ao código e quem vai cuidar disso.
+```sh
+go run ./cmd/writer | Tee-Object -FilePath generated_draft.md
 ```
+
+Git ignores `generated_draft.md` and `generated_prompt.md` at the repository root and the `output/` directory.
 
 ### How the Writer works
 
-The CLI loads [the example request](examples/draft_request_001.json), configures the file paths and client, and calls [`GenerateDraftUseCase.Execute`](internal/writer/use_case.go) with `context.Background()`. The use case performs four steps.
+The CLI loads [the example request](examples/draft_request_001.json), validates the runtime configuration, and injects the [OpenAI client](internal/llm/openai_client.go) into [`GenerateDraftUseCase.Execute`](internal/writer/use_case.go). It sets a three-minute context timeout for the following steps.
 
 1. Validate the request with `request.Validate()`.
 2. Use [`LoadWritingContext`](internal/writer/context_loader.go) to read the [instructions](prompts/writer.md), [style profile](style/STYLE.md), and two samples in the order selected in `main.go` — [the cloud article](corpus/article-001-cloud.md) followed by [the Clean Code article](corpus/article-004-favorite-clean-code-chapter.md).
 3. Use [`BuildPrompt`](internal/writer/prompt_builder.go) to render [`writer.tmpl`](prompts/writer.tmpl) with Go's `text/template` package.
 4. Pass the caller's context and rendered prompt to [`llm.Client.Generate`](internal/llm/client.go) and return the draft to the CLI for printing.
 
-Each failed step stops the pipeline and wraps the original error with the step name. The [`FakeClient`](internal/llm/fake_client.go) checks `ctx.Err()` first, then returns its configured error or response. It ignores the prompt and makes no external calls. A future OpenAI client can implement the same interface and be selected in `main` without changing the use case.
+Each failed step stops the pipeline and wraps the original error with the step name. The OpenAI client accepts only completed responses with nonblank text. The [fake client](internal/llm/fake_client.go) remains available for offline tests.
+
+The OpenAI client explicitly sends `store: false` to disable response storage for later retrieval. Other API data retention policies may still apply.
 
 ### Tests and static analysis
 
@@ -106,7 +109,7 @@ go test -count=1 -covermode=atomic -cover ./...
 go vet ./...
 ```
 
-Tests cover request loading and validation, file errors, sample ordering, empty sample lists, and template rendering. The [use case tests](internal/writer/use_case_test.go) verify prompt and context forwarding, call counts, cancellation, and error propagation. The [fake client tests](internal/llm/fake_client_test.go) also check expired deadlines and error precedence. Run the CLI above to check the full command manually.
+Tests cover request loading and validation, file errors, sample ordering, empty sample lists, and template rendering. The [use case tests](internal/writer/use_case_test.go) verify prompt and context forwarding, call counts, cancellation, and error propagation. The [fake client tests](internal/llm/fake_client_test.go) also check expired deadlines and error precedence. The [OpenAI client tests](internal/llm/openai_client_test.go) use a local HTTPS server to check request parameters, response handling, and API errors. The test suite makes no live generation requests.
 
 ### Draft requests
 
@@ -151,7 +154,9 @@ authorial-writing-agent/
 │   ├── llm/
 │   │   ├── client.go
 │   │   ├── fake_client.go
-│   │   └── fake_client_test.go
+│   │   ├── fake_client_test.go
+│   │   ├── openai_client.go
+│   │   └── openai_client_test.go
 │   └── writer/
 │       ├── context_loader.go
 │       ├── context_loader_test.go
@@ -167,6 +172,7 @@ authorial-writing-agent/
 ├── style/
 │   └── STYLE.md
 ├── go.mod
+├── go.sum
 └── README.md
 ```
 
@@ -425,9 +431,9 @@ The purpose of this phase is to validate whether the style model works before ad
 - [x] Render the prompt with `writer.tmpl` and test the result.
 - [x] Define the LLM client interface and test a fake implementation.
 - [x] Orchestrate validation, context loading, prompt rendering, and generation in `GenerateDraftUseCase`.
-- [x] Print a simulated Markdown draft from the CLI.
 - [ ] Accept a request path as a command-line argument.
-- [ ] Implement an OpenAI client and return a model-generated Markdown draft.
+- [x] Implement the OpenAI Responses API client and test it against a local HTTPS server.
+- [x] Enable live generation in the CLI and verify a model-generated draft.
 
 ### Phase 4 — Evaluation
 
@@ -501,9 +507,8 @@ Example input:
 
 ## Technology Direction
 
-The Writer currently uses Go and its standard library. Future work may explore:
+The Writer uses Go, its standard library, and the official OpenAI Go SDK. Future work may explore:
 
-- LLM APIs;
 - embeddings;
 - vector search;
 - RAG;

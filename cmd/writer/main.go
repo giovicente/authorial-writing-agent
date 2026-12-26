@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"os"
+	"strings"
+	"time"
 
 	"github.com/giovicente/authorial-writing-agent/internal/llm"
 	"github.com/giovicente/authorial-writing-agent/internal/writer"
@@ -17,10 +20,17 @@ func main() {
 		log.Fatal(err)
 	}
 
+	if strings.TrimSpace(os.Getenv("OPENAI_API_KEY")) == "" {
+		log.Fatal("OPENAI_API_KEY is required")
+	}
+
+	model := strings.TrimSpace(os.Getenv("OPENAI_MODEL"))
+	if model == "" {
+		log.Fatal("OPENAI_MODEL is required")
+	}
+
 	uc := writer.GenerateDraftUseCase{
-		Client: llm.FakeClient{
-			Response: "# Quando vamos pagar essa dívida técnica?\n\nToda vez que aceitamos um atalho para cumprir um prazo, vale combinar com o time quando vamos voltar ao código e quem vai cuidar disso.",
-		},
+		Client:           llm.NewOpenAIClient(model),
 		InstructionsPath: "prompts/writer.md",
 		StylePath:        "style/STYLE.md",
 		SamplePaths: []string{
@@ -30,7 +40,13 @@ func main() {
 		TemplatePath: "prompts/writer.tmpl",
 	}
 
-	draft, err := uc.Execute(context.Background(), request)
+	ctx, cancel := context.WithTimeout(
+		context.Background(),
+		3*time.Minute,
+	)
+	defer cancel()
+
+	draft, err := uc.Execute(ctx, request)
 	if err != nil {
 		log.Fatal(err)
 	}
