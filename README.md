@@ -55,13 +55,10 @@ It must not manufacture an opinion simply because a similar one appears in the c
 
 ## Current Status
 
-The Writer MVP builds a complete prompt locally and prints it to standard output. The [current command](cmd/writer/main.go) is a temporary way to inspect the prompt. It uses fixed input paths and makes no model calls.
-
-The first manual Writer experiment is complete. To produce a draft, review the generated prompt and submit it to a model manually. The [Writer instructions](prompts/writer.md) ask for a Markdown draft without editorial commentary.
+The [Writer CLI](cmd/writer/main.go) generates Markdown drafts through the OpenAI Responses API, prints them in the terminal, and saves them in `output/`. The CLI reads the model from the runtime environment. To change the topic, edit [the example request](examples/draft_request_001.json). The CLI currently uses a fixed request path.
 
 Not implemented yet:
 
-- automated draft generation;
 - embeddings;
 - vector store;
 - RAG;
@@ -69,30 +66,53 @@ Not implemented yet:
 - Rewriter agent;
 - automated evaluation;
 - feedback loop;
-- API;
-- user interface.
+- a project REST API;
+- graphical user interface.
 
 ## Local development
 
 Use Go 1.27.2 or later and run the following commands from the repository root.
 
-### Preview the prompt
+### Generate a draft
+
+Run this command from the repository root in an already configured session. Each run sends the request, writing instructions, style profile, and two full writing samples to OpenAI and may incur charges.
 
 ```sh
 go run ./cmd/writer
 ```
 
-The command resolves paths relative to the working directory. It runs these steps in order.
+No output redirection is needed. On the first successful run in a clean workspace, the CLI creates the following files.
 
-1. Load and validate [the example request](examples/draft_request_001.json).
-2. Use [`LoadWritingContext`](internal/writer/context_loader.go) to read the [instructions](prompts/writer.md), [style profile](style/STYLE.md), and two samples in the order selected in `main.go` — [the cloud article](corpus/article-001-cloud.md) followed by [the Clean Code article](corpus/article-004-favorite-clean-code-chapter.md).
-3. Use [`BuildPrompt`](internal/writer/prompt_builder.go) to render [`writer.tmpl`](prompts/writer.tmpl) with Go's `text/template` package and print the result.
-
-To inspect the prompt in an editor, redirect the output to a local file. This replaces any existing `generated_prompt.md` at the repository root. Git ignores that file.
-
-```sh
-go run ./cmd/writer > generated_prompt.md
+```text
+output/
+├── draft-001.md
+└── .last-draft
 ```
+
+The article goes to standard output. After saving, the CLI prints the file path to standard error using the operating system's path separator.
+
+```text
+Draft saved to output/draft-001.md
+```
+
+Files start at `output/draft-001.md` and increment through `draft-999.md`. **The next run overwrites `draft-001.md`, then `draft-002.md`, and so on.** Keep a separate copy of drafts you want to preserve. The file `output/.last-draft` tracks the sequence between runs. If it is missing, numbering resumes from the highest existing draft number. Run one generation at a time per directory.
+
+Git ignores `generated_draft.md` and `generated_prompt.md` at the repository root and the `output/` directory.
+
+### How the Writer works
+
+The CLI loads [the example request](examples/draft_request_001.json), validates the runtime configuration, and injects the [OpenAI client](internal/llm/openai_client.go) into [`GenerateDraftUseCase.Execute`](internal/writer/use_case.go). It sets a three-minute context timeout for the following steps.
+
+1. Validate the request with `request.Validate()`.
+2. Use [`LoadWritingContext`](internal/writer/context_loader.go) to read the [instructions](prompts/writer.md), [style profile](style/STYLE.md), and two samples in the order selected in `main.go` — [the cloud article](corpus/article-001-cloud.md) followed by [the Clean Code article](corpus/article-004-favorite-clean-code-chapter.md).
+3. Use [`BuildPrompt`](internal/writer/prompt_builder.go) to render [`writer.tmpl`](prompts/writer.tmpl) with Go's `text/template` package.
+4. Pass the caller's context and rendered prompt to [`llm.Client.Generate`](internal/llm/client.go) and return the draft to the CLI for printing and saving.
+
+The CLI prints the article, calls [`NextDraftPath`](internal/writer/draft_saver.go) to select the next filename, and passes the article and full path to `SaveDraft`. The counter advances only after the file is written.
+
+The use case stops at the first failure and wraps the original error with the step name. The OpenAI client accepts only completed responses with nonblank text. If the CLI saves the draft but fails to update the counter, it reports the saved path and exits with an error.
+
+The OpenAI client explicitly sends `store: false` to disable response storage for later retrieval. Other API data retention policies may still apply.
 
 ### Tests and static analysis
 
@@ -101,13 +121,26 @@ go test -count=1 -covermode=atomic -cover ./...
 go vet ./...
 ```
 
-The tests cover request loading and validation, missing files, sample ordering, empty sample lists, and template parsing and execution errors. The prompt tests use the repository's template for successful renders. Run the preview above to check the full command manually.
+The suite makes no live generation requests. To run only the [Writer integration test](internal/writer/integration_test.go), use the following command.
+
+```sh
+go test -count=1 -v -run '^TestWriterEndToEnd$' ./internal/writer
+```
+
+The test loads the same JSON request, instructions, style profile, samples, and template as the CLI. It calls the use case with [`FakeClient`](internal/llm/fake_client.go), saves `draft-001.md` in a temporary directory, and verifies the exact Markdown content. It leaves the local drafts and counter untouched.
+
+The suite also covers request validation, sample ordering, empty sample lists, and template rendering.
+
+- [Use case tests](internal/writer/use_case_test.go) check prompt and context forwarding, call counts, cancellation, and error propagation.
+- [Fake client tests](internal/llm/fake_client_test.go) check expired deadlines and error precedence.
+- [OpenAI client tests](internal/llm/openai_client_test.go) use a local HTTPS server to check request parameters, response handling, and API errors.
+- [Draft saver tests](internal/writer/draft_saver_test.go) check file contents, numbering, rollover, invalid counters, and filesystem errors.
 
 ### Draft requests
 
 [`writer.LoadDraftRequest(path)`](internal/writer/draft_request_loader.go) reads a JSON file into an [`article.DraftRequest`](internal/article/draft_request.go). The sample asks for an article in Brazilian Portuguese about managing technical debt.
 
-Read and decode errors include the file path and wrap the original error. After loading, call `request.Validate()` separately to check the fields. For example, `{}` loads successfully, then fails validation with `topic is required`.
+Read and decode errors include the file path and wrap the original error. The loader only decodes the request. For example, `{}` loads successfully, then fails validation in `Execute` with `validate draft request: topic is required`.
 
 | JSON field | Type | Required | Accepted values |
 | --- | --- | --- | --- |
@@ -134,6 +167,7 @@ authorial-writing-agent/
 │   ├── article-005-swe-first-opportunity-in-2026.md
 │   ├── article-006-leading-while-autistic.md
 │   ├── post-001-presenting-pert-project.md
+│   ├── post-002-architectural-kata-project.md
 │   └── metadata.json
 │
 ├── examples/
@@ -142,19 +176,31 @@ authorial-writing-agent/
 │   ├── article/
 │   │   ├── draft_request.go
 │   │   └── draft_request_test.go
+│   ├── llm/
+│   │   ├── client.go
+│   │   ├── fake_client.go
+│   │   ├── fake_client_test.go
+│   │   ├── openai_client.go
+│   │   └── openai_client_test.go
 │   └── writer/
 │       ├── context_loader.go
 │       ├── context_loader_test.go
 │       ├── draft_request_loader.go
 │       ├── draft_request_loader_test.go
+│       ├── draft_saver.go
+│       ├── draft_saver_test.go
+│       ├── integration_test.go
 │       ├── prompt_builder.go
-│       └── prompt_builder_test.go
+│       ├── prompt_builder_test.go
+│       ├── use_case.go
+│       └── use_case_test.go
 ├── prompts/
 │   ├── writer.md
 │   └── writer.tmpl
 ├── style/
 │   └── STYLE.md
 ├── go.mod
+├── go.sum
 └── README.md
 ```
 
@@ -168,7 +214,7 @@ scripts/
 
 ## Corpus
 
-The corpus contains selected texts that represent my writing style.
+The corpus contains six articles and two LinkedIn posts. The CLI uses two explicitly selected articles. It does not read metadata or rank samples at runtime.
 
 Each text is stored as Markdown and referenced by `metadata.json`.
 
@@ -403,7 +449,7 @@ Markdown draft
 
 The purpose of this phase is to validate whether the style model works before adding infrastructure.
 
-### Writer MVP automation (in progress)
+### Writer MVP automation
 
 - [x] Define the draft request in Go and add a sample JSON file.
 - [x] Load the request from disk and test success and error cases.
@@ -411,9 +457,12 @@ The purpose of this phase is to validate whether the style model works before ad
 - [x] Document the Writer instructions in `prompts/writer.md`.
 - [x] Load the instructions, style profile, and selected samples into a writing context.
 - [x] Render the prompt with `writer.tmpl` and test the result.
-- [x] Preview the complete prompt from the example request in the Writer command.
-- [ ] Accept a request path as a command-line argument.
-- [ ] Send the prompt to a model and return a Markdown draft.
+- [x] Define the LLM client interface and test a fake implementation.
+- [x] Orchestrate validation, context loading, prompt rendering, and generation in `GenerateDraftUseCase`.
+- [x] Implement the OpenAI Responses API client and test it against a local HTTPS server.
+- [x] Enable live generation in the CLI and verify a model-generated draft.
+- [x] Save generated Markdown drafts automatically in `output/`.
+- [x] Verify the workflow from JSON input to saved Markdown with a fake client.
 
 ### Phase 4 — Evaluation
 
@@ -440,7 +489,6 @@ Each stage has a separate responsibility.
 
 ### Phase 7 — Learning Loop
 
-- persist generated drafts;
 - persist human-edited versions;
 - generate editorial diffs;
 - identify recurring corrections;
@@ -487,9 +535,8 @@ Example input:
 
 ## Technology Direction
 
-The Writer currently uses Go and its standard library. Future work may explore:
+The Writer uses Go, its standard library, and the official OpenAI Go SDK. Future work may explore:
 
-- LLM APIs;
 - embeddings;
 - vector search;
 - RAG;

@@ -1,9 +1,14 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
+	"os"
+	"strings"
+	"time"
 
+	"github.com/giovicente/authorial-writing-agent/internal/llm"
 	"github.com/giovicente/authorial-writing-agent/internal/writer"
 )
 
@@ -15,30 +20,44 @@ func main() {
 		log.Fatal(err)
 	}
 
-	if err := request.Validate(); err != nil {
-		log.Fatal(err)
+	if strings.TrimSpace(os.Getenv("OPENAI_API_KEY")) == "" {
+		log.Fatal("OPENAI_API_KEY is required")
 	}
 
-	writingContext, err := writer.LoadWritingContext(
-		request,
-		"prompts/writer.md",
-		"style/STYLE.md",
-		[]string{
+	model := strings.TrimSpace(os.Getenv("OPENAI_MODEL"))
+	if model == "" {
+		log.Fatal("OPENAI_MODEL is required")
+	}
+
+	uc := writer.GenerateDraftUseCase{
+		Client:           llm.NewOpenAIClient(model),
+		InstructionsPath: "prompts/writer.md",
+		StylePath:        "style/STYLE.md",
+		SamplePaths: []string{
 			"corpus/article-001-cloud.md",
 			"corpus/article-004-favorite-clean-code-chapter.md",
 		},
+		TemplatePath: "prompts/writer.tmpl",
+	}
+
+	ctx, cancel := context.WithTimeout(
+		context.Background(),
+		3*time.Minute,
 	)
+	defer cancel()
+
+	draft, err := uc.Execute(ctx, request)
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	prompt, err := writer.BuildPrompt(
-		writingContext,
-		"prompts/writer.tmpl",
-	)
+	fmt.Println(draft)
+	outputPath, err := writer.NextDraftPath("output")
 	if err != nil {
 		log.Fatal(err)
 	}
-
-	fmt.Println(prompt)
+	if err := writer.SaveDraft(draft, outputPath); err != nil {
+		log.Fatal(err)
+	}
+	fmt.Fprintln(os.Stderr, "Draft saved to", outputPath)
 }
