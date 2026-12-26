@@ -52,4 +52,12 @@ func main() {
 	}
 
 	fmt.Println(draft)
+	outputPath, err := writer.NextDraftPath("output")
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := writer.SaveDraft(draft, outputPath); err != nil {
+		log.Fatal(err)
+	}
+	fmt.Fprintln(os.Stderr, "Draft saved to", outputPath)
 }

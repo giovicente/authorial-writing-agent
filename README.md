@@ -81,11 +81,21 @@ Run this command from the repository root in an already configured session. Each
 go run ./cmd/writer
 ```
 
-The CLI prints the draft to standard output. To save it locally, run the following command instead. Redirection overwrites any existing draft, even if generation fails.
+This single command prints the generated article in the terminal and saves it as a Markdown file. No output redirection is needed. On the first successful run, the CLI creates the following files.
 
-```sh
-go run ./cmd/writer | Tee-Object -FilePath generated_draft.md
+```text
+output/
+├── draft-001.md
+└── .last-draft
 ```
+
+The article goes to standard output. After saving, the CLI prints the file path to standard error.
+
+```text
+Draft saved to output/draft-001.md
+```
+
+Files start at `output/draft-001.md` and increment through `draft-999.md`. **The next run overwrites `draft-001.md`, then `draft-002.md`, and so on.** Keep a separate copy of drafts you want to preserve. The file `output/.last-draft` tracks the sequence between runs. If it is missing, numbering resumes from the highest existing draft number. Run one generation at a time per directory.
 
 Git ignores `generated_draft.md` and `generated_prompt.md` at the repository root and the `output/` directory.
 
@@ -96,7 +106,9 @@ The CLI loads [the example request](examples/draft_request_001.json), validates 
 1. Validate the request with `request.Validate()`.
 2. Use [`LoadWritingContext`](internal/writer/context_loader.go) to read the [instructions](prompts/writer.md), [style profile](style/STYLE.md), and two samples in the order selected in `main.go` — [the cloud article](corpus/article-001-cloud.md) followed by [the Clean Code article](corpus/article-004-favorite-clean-code-chapter.md).
 3. Use [`BuildPrompt`](internal/writer/prompt_builder.go) to render [`writer.tmpl`](prompts/writer.tmpl) with Go's `text/template` package.
-4. Pass the caller's context and rendered prompt to [`llm.Client.Generate`](internal/llm/client.go) and return the draft to the CLI for printing.
+4. Pass the caller's context and rendered prompt to [`llm.Client.Generate`](internal/llm/client.go) and return the draft to the CLI for printing and saving.
+
+The CLI prints the article, calls [`NextDraftPath`](internal/writer/draft_saver.go) to select the next filename, and passes the article and full path to `SaveDraft`. The counter advances only after the file is written.
 
 Each failed step stops the pipeline and wraps the original error with the step name. The OpenAI client accepts only completed responses with nonblank text. The [fake client](internal/llm/fake_client.go) remains available for offline tests.
 
@@ -162,6 +174,8 @@ authorial-writing-agent/
 │       ├── context_loader_test.go
 │       ├── draft_request_loader.go
 │       ├── draft_request_loader_test.go
+│       ├── draft_saver.go
+│       ├── draft_saver_test.go
 │       ├── prompt_builder.go
 │       ├── prompt_builder_test.go
 │       ├── use_case.go
@@ -434,6 +448,7 @@ The purpose of this phase is to validate whether the style model works before ad
 - [ ] Accept a request path as a command-line argument.
 - [x] Implement the OpenAI Responses API client and test it against a local HTTPS server.
 - [x] Enable live generation in the CLI and verify a model-generated draft.
+- [x] Save generated Markdown drafts automatically in `output/`.
 
 ### Phase 4 — Evaluation
 
@@ -460,7 +475,6 @@ Each stage has a separate responsibility.
 
 ### Phase 7 — Learning Loop
 
-- persist generated drafts;
 - persist human-edited versions;
 - generate editorial diffs;
 - identify recurring corrections;
