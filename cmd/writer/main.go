@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 
+	"github.com/giovicente/authorial-writing-agent/internal/llm"
 	"github.com/giovicente/authorial-writing-agent/internal/writer"
 )
 
@@ -15,30 +17,23 @@ func main() {
 		log.Fatal(err)
 	}
 
-	if err := request.Validate(); err != nil {
-		log.Fatal(err)
-	}
-
-	writingContext, err := writer.LoadWritingContext(
-		request,
-		"prompts/writer.md",
-		"style/STYLE.md",
-		[]string{
+	uc := writer.GenerateDraftUseCase{
+		Client: llm.FakeClient{
+			Response: "# Quando vamos pagar essa dívida técnica?\n\nToda vez que aceitamos um atalho para cumprir um prazo, vale combinar com o time quando vamos voltar ao código e quem vai cuidar disso.",
+		},
+		InstructionsPath: "prompts/writer.md",
+		StylePath:        "style/STYLE.md",
+		SamplePaths: []string{
 			"corpus/article-001-cloud.md",
 			"corpus/article-004-favorite-clean-code-chapter.md",
 		},
-	)
+		TemplatePath: "prompts/writer.tmpl",
+	}
+
+	draft, err := uc.Execute(context.Background(), request)
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	prompt, err := writer.BuildPrompt(
-		writingContext,
-		"prompts/writer.tmpl",
-	)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	fmt.Println(prompt)
+	fmt.Println(draft)
 }
