@@ -55,7 +55,7 @@ It must not manufacture an opinion simply because a similar one appears in the c
 
 ## Current Status
 
-The [Writer CLI](cmd/writer/main.go) generates Markdown drafts through the OpenAI Responses API. The first live run produced an article from the example request. The CLI uses fixed input paths and reads the model from the runtime environment.
+The [Writer CLI](cmd/writer/main.go) generates Markdown drafts through the OpenAI Responses API, prints them in the terminal, and saves them in `output/`. The CLI reads the model from the runtime environment. To change the topic, edit [the example request](examples/draft_request_001.json). The CLI currently uses a fixed request path.
 
 Not implemented yet:
 
@@ -81,7 +81,7 @@ Run this command from the repository root in an already configured session. Each
 go run ./cmd/writer
 ```
 
-This single command prints the generated article in the terminal and saves it as a Markdown file. No output redirection is needed. On the first successful run, the CLI creates the following files.
+No output redirection is needed. On the first successful run in a clean workspace, the CLI creates the following files.
 
 ```text
 output/
@@ -89,7 +89,7 @@ output/
 └── .last-draft
 ```
 
-The article goes to standard output. After saving, the CLI prints the file path to standard error.
+The article goes to standard output. After saving, the CLI prints the file path to standard error using the operating system's path separator.
 
 ```text
 Draft saved to output/draft-001.md
@@ -110,7 +110,7 @@ The CLI loads [the example request](examples/draft_request_001.json), validates 
 
 The CLI prints the article, calls [`NextDraftPath`](internal/writer/draft_saver.go) to select the next filename, and passes the article and full path to `SaveDraft`. The counter advances only after the file is written.
 
-Each failed step stops the pipeline and wraps the original error with the step name. The OpenAI client accepts only completed responses with nonblank text. The [fake client](internal/llm/fake_client.go) remains available for offline tests.
+The use case stops at the first failure and wraps the original error with the step name. The OpenAI client accepts only completed responses with nonblank text. If the CLI saves the draft but fails to update the counter, it reports the saved path and exits with an error.
 
 The OpenAI client explicitly sends `store: false` to disable response storage for later retrieval. Other API data retention policies may still apply.
 
@@ -121,7 +121,20 @@ go test -count=1 -covermode=atomic -cover ./...
 go vet ./...
 ```
 
-Tests cover request loading and validation, file errors, sample ordering, empty sample lists, and template rendering. The [use case tests](internal/writer/use_case_test.go) verify prompt and context forwarding, call counts, cancellation, and error propagation. The [fake client tests](internal/llm/fake_client_test.go) also check expired deadlines and error precedence. The [OpenAI client tests](internal/llm/openai_client_test.go) use a local HTTPS server to check request parameters, response handling, and API errors. The test suite makes no live generation requests.
+The suite makes no live generation requests. To run only the [Writer integration test](internal/writer/integration_test.go), use the following command.
+
+```sh
+go test -count=1 -v -run '^TestWriterEndToEnd$' ./internal/writer
+```
+
+The test loads the same JSON request, instructions, style profile, samples, and template as the CLI. It calls the use case with [`FakeClient`](internal/llm/fake_client.go), saves `draft-001.md` in a temporary directory, and verifies the exact Markdown content. It leaves the local drafts and counter untouched.
+
+The suite also covers request validation, sample ordering, empty sample lists, and template rendering.
+
+- [Use case tests](internal/writer/use_case_test.go) check prompt and context forwarding, call counts, cancellation, and error propagation.
+- [Fake client tests](internal/llm/fake_client_test.go) check expired deadlines and error precedence.
+- [OpenAI client tests](internal/llm/openai_client_test.go) use a local HTTPS server to check request parameters, response handling, and API errors.
+- [Draft saver tests](internal/writer/draft_saver_test.go) check file contents, numbering, rollover, invalid counters, and filesystem errors.
 
 ### Draft requests
 
@@ -176,6 +189,7 @@ authorial-writing-agent/
 │       ├── draft_request_loader_test.go
 │       ├── draft_saver.go
 │       ├── draft_saver_test.go
+│       ├── integration_test.go
 │       ├── prompt_builder.go
 │       ├── prompt_builder_test.go
 │       ├── use_case.go
@@ -435,7 +449,7 @@ Markdown draft
 
 The purpose of this phase is to validate whether the style model works before adding infrastructure.
 
-### Writer MVP automation (in progress)
+### Writer MVP automation
 
 - [x] Define the draft request in Go and add a sample JSON file.
 - [x] Load the request from disk and test success and error cases.
@@ -445,10 +459,10 @@ The purpose of this phase is to validate whether the style model works before ad
 - [x] Render the prompt with `writer.tmpl` and test the result.
 - [x] Define the LLM client interface and test a fake implementation.
 - [x] Orchestrate validation, context loading, prompt rendering, and generation in `GenerateDraftUseCase`.
-- [ ] Accept a request path as a command-line argument.
 - [x] Implement the OpenAI Responses API client and test it against a local HTTPS server.
 - [x] Enable live generation in the CLI and verify a model-generated draft.
 - [x] Save generated Markdown drafts automatically in `output/`.
+- [x] Verify the workflow from JSON input to saved Markdown with a fake client.
 
 ### Phase 4 — Evaluation
 
