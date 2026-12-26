@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -84,6 +85,50 @@ func TestSaveDraftBlockedDestination(t *testing.T) {
 	entries, err := os.ReadDir(dir)
 	if err != nil || len(entries) != 1 {
 		t.Fatalf("unexpected counter or temporary file: %v, %v", entries, err)
+	}
+}
+
+func TestSaveDraftCounterUpdateError(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, ".last-draft"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "draft-001.md")
+	err := SaveDraft("# Draft", path)
+	var linkErr *os.LinkError
+	if !errors.As(err, &linkErr) || !strings.Contains(err.Error(), "draft saved") {
+		t.Fatalf("expected counter update error after saving, got %v", err)
+	}
+	assertDraftContent(t, path, "# Draft")
+}
+
+func TestNextDraftPathUnreadableCounter(t *testing.T) {
+	dir := t.TempDir()
+	counter := filepath.Join(dir, ".last-draft")
+	if err := os.Mkdir(counter, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path, err := NextDraftPath(dir)
+	var pathErr *os.PathError
+	if path != "" || !errors.As(err, &pathErr) || pathErr.Path != counter {
+		t.Fatalf("expected no path and wrapped counter error, got %q, %v", path, err)
+	}
+}
+
+func TestLastDraftNumberInvalidDirectory(t *testing.T) {
+	dir := t.TempDir()
+	invalidDir := filepath.Join(dir, "invalid\x00dir")
+	_, err := lastDraftNumber(invalidDir, filepath.Join(dir, ".last-draft"))
+	var pathErr *os.PathError
+	if !errors.As(err, &pathErr) || pathErr.Path != invalidDir {
+		t.Fatalf("expected directory read error, got %v", err)
+	}
+}
+
+func TestReplaceDraftFileMissingDirectory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "missing", "draft.md")
+	if err := replaceDraftFile(path, "draft"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected missing directory error, got %v", err)
 	}
 }
 
