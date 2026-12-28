@@ -16,7 +16,7 @@ import (
 
 func main() {
 	request, err := input.LoadDraftRequest(
-		"examples/draft_request_001.json",
+		"examples/draft_request_002.json",
 	)
 	if err != nil {
 		log.Fatal(err)
@@ -36,8 +36,8 @@ func main() {
 		InstructionsPath: "prompts/writer.md",
 		StylePath:        "style/STYLE.md",
 		SamplePaths: []string{
-			"corpus/article-001-cloud.md",
-			"corpus/article-004-favorite-clean-code-chapter.md",
+			"corpus/article-005-swe-first-opportunity-in-2026.md",
+			"corpus/article-006-leading-while-autistic.md",
 		},
 		TemplatePath: "prompts/writer.tmpl",
 	}
